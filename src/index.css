@@ -1,0 +1,248 @@
+:root {
+  /* Color Palette - Relaxing Space Blue
+   Primary: Calming Cyan
+   Secondary: Star Yellow
+   Tertiary: Nebula Purple
+   Error: Alert Red
+   Background: Deep Space Blue
+   Surfaces: Hull Blue
+*/
+  --color-primary: #38bdf8;     /* calming bright cyan */
+  --color-primary-container: #0284c7; /* darker cyan for gradients */
+  --color-secondary: #818cf8;   /* soft indigo */
+  --color-tertiary: #a78bfa;    /* soft nebula purple */
+  --color-error: #fb7185;
+  --color-on-error: #ffffff;
+  
+  /* Dark Theme Default */
+  --color-background: #0f172a;  /* deep slate */
+  --color-surface: #1e293b;     /* soft slate */
+  --color-surface-variant: #334155; /* bright slate */
+  --color-surface-container: #0f172a; /* deep container */
+  
+  --color-on-background: #f8fafc;
+  --color-on-surface: #f1f5f9;
+  --color-on-surface-variant: #cbd5e1;
+  
+  --color-on-primary: #ffffff;
+  --color-on-secondary: #ffffff;
+  --color-on-tertiary: #ffffff;
+
+  --color-surface-container-low: #1e293b;
+  --color-surface-container-high: #334155;
+  --color-surface-container-highest: #475569;
+  
+  --color-outline: #908f9d;
+  --color-outline-variant: #454652; /* Used at 15% opacity for ghost borders */
+
+  /* Typography */
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-body: 'Lexend', sans-serif;
+
+  /* Fluid Spacing Scale (shrinks organically on small screens) */
+  --spacing-4: 0.25rem;
+  --spacing-8: 0.5rem;
+  --spacing-12: clamp(0.5rem, 2vw, 0.75rem);
+  --spacing-16: clamp(0.75rem, 3vw, 1rem);
+  --spacing-20: clamp(1rem, 3.5vw, 1.25rem);
+  --spacing-24: clamp(1rem, 4vw, 1.5rem);
+  --spacing-32: clamp(1.5rem, 5vw, 2rem);
+  --spacing-48: clamp(2rem, 8vw, 3rem);
+  --spacing-64: clamp(3rem, 10vw, 4rem);
+
+  /* Roundness */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem; /* 24px */
+  --radius-full: 9999px;
+  
+  /* Elevating & Glass */
+  --glass-bg: rgba(49, 53, 60, 0.6); /* surface-variant at 60% */
+  --glass-blur: blur(24px);
+  --btn-gradient: linear-gradient(135deg, var(--color-primary), var(--color-primary-container));
+}
+
+/* Light Theme overrides */
+body.theme-light {
+  --color-primary: #ea580c;     /* high contrast orange */
+  --color-primary-container: #c2410c; 
+  --color-secondary: #0d9488;   /* high contrast teal */
+  --color-tertiary: #6b21a8;    /* high contrast purple */
+  --color-error: #dc2626;
+  --color-on-error: #ffffff;
+  
+  --color-background: #f8fafc;  /* light slate */
+  --color-surface: #ffffff;     /* white */
+  --color-surface-variant: #f1f5f9; 
+  --color-surface-container: #e2e8f0; 
+  
+  --color-on-background: #0f172a;
+  --color-on-surface: #1e293b;
+  --color-on-surface-variant: #475569;
+  
+  --color-on-primary: #ffffff;
+  --color-on-secondary: #ffffff;
+  --color-on-tertiary: #ffffff;
+
+  --color-surface-container-low: #f8fafc;
+  --color-surface-container-high: #cbd5e1;
+  --color-surface-container-highest: #94a3b8;
+  
+  --color-outline: #64748b;
+  --color-outline-variant: #cbd5e1;
+
+  --glass-bg: rgba(255, 255, 255, 0.7);
+}
+
+body.theme-light {
+  background-image: none;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  /* Fluid Base Typography */
+  font-size: clamp(14px, 1.5vw + 10px, 16px);
+}
+
+body {
+  font-family: var(--font-body);
+  background-color: var(--color-background);
+  background-image: 
+    radial-gradient(1px 1px at 20px 30px, var(--color-on-background), rgba(0,0,0,0)),
+    radial-gradient(1px 1px at 40px 70px, var(--color-on-background), rgba(0,0,0,0)),
+    radial-gradient(1px 1px at 50px 160px, rgba(255,255,255,0.8), rgba(0,0,0,0)),
+    radial-gradient(1.5px 1.5px at 90px 40px, rgba(255,255,255,0.6), rgba(0,0,0,0)),
+    radial-gradient(2px 2px at 130px 80px, var(--color-tertiary), rgba(0,0,0,0)),
+    radial-gradient(2px 2px at 160px 120px, var(--color-primary), rgba(0,0,0,0)),
+    radial-gradient(1px 1px at 180px 10px, var(--color-on-background), rgba(0,0,0,0));
+  background-repeat: repeat;
+  background-size: 200px 200px;
+  color: var(--color-on-surface);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  letter-spacing: 0.02em;
+}
+
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+button {
+  cursor: pointer;
+  font-family: var(--font-body);
+  border: none;
+  background: none;
+}
+
+/* Utilities */
+.text-center { text-align: center; }
+.flex { display: flex; }
+.flex-col { display: flex; flex-direction: column; }
+.items-center { align-items: center; }
+.justify-center { justify-content: center; }
+.justify-between { justify-content: space-between; }
+.gap-12 { gap: var(--spacing-12); }
+.gap-16 { gap: var(--spacing-16); }
+.gap-24 { gap: var(--spacing-24); }
+
+/* Chunky Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-16) var(--spacing-32);
+  border-radius: var(--radius-xl);
+  font-weight: 600;
+  font-size: 1.125rem;
+  transition: all 0.3s ease-out;
+}
+
+.btn-primary {
+  background: var(--btn-gradient);
+  color: var(--color-on-primary);
+  box-shadow: 0 8px 16px rgba(56, 189, 248, 0); /* primary shadow hidden */
+}
+
+/* Accessibility (Large Text overrides the clamp to be strictly larger) */
+html.text-large {
+  font-size: clamp(18px, 2vw + 12px, 20px); 
+}
+
+.btn-primary:hover {
+  box-shadow: 0 8px 24px rgba(56, 189, 248, 0.25);
+  transform: translateY(-2px);
+}
+
+.btn-secondary {
+  background-color: var(--color-secondary);
+  color: var(--color-on-secondary);
+}
+
+.btn-glass {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  color: var(--color-on-surface);
+  border: 1px solid rgba(69, 70, 82, 0.15); /* Ghost border */
+}
+
+/* Cards (Laboratory cards) */
+.card {
+  background-color: var(--color-surface-container-low);
+  border-radius: var(--radius-xl);
+  padding: var(--spacing-24);
+  /* No borders as per rule, only background shifts */
+}
+
+.card-challenge {
+  background-color: var(--color-surface-container-low);
+  border-radius: var(--radius-xl);
+  padding: var(--spacing-24);
+  border: 4px solid var(--color-surface-container-highest);
+  box-shadow: inset 0 4px 20px rgba(0,0,0,0.05);
+}
+
+.card-interactive {
+  background-color: var(--color-surface-container);
+  transition: transform 0.3s ease-out;
+}
+
+.card-interactive:hover {
+  transform: translateY(-4px);
+  /* Ambient Shadow */
+  box-shadow: 0 16px 40px rgba(223, 226, 235, 0.06); 
+}
+
+.app-container {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: var(--spacing-24);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
