@@ -1,4 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+
+const shuffleItems = (items) => {
+  const shuffledItems = [...items];
+  for (let index = shuffledItems.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [shuffledItems[index], shuffledItems[randomIndex]] = [shuffledItems[randomIndex], shuffledItems[index]];
+  }
+  return shuffledItems;
+};
 
 // ==============================
 // 1. EMPAREJAR (Matching)
@@ -9,16 +18,8 @@ export function ChallengeEmparejar({ challenge, onComplete }) {
   const [errorPair, setErrorPair] = useState(null);
   
   // Mixed arrays for visual display
-  const [questions, setQuestions] = useState([]);
-  const [answers, setAnswers] = useState([]);
-
-  useEffect(() => {
-    // Shuffle left side and right side independently on mount
-    const qList = [...challenge.data].sort(() => Math.random() - 0.5);
-    const aList = [...challenge.data].sort(() => Math.random() - 0.5);
-    setQuestions(qList);
-    setAnswers(aList);
-  }, [challenge]);
+  const [questions] = useState(() => shuffleItems(challenge.data));
+  const [answers] = useState(() => shuffleItems(challenge.data));
 
   const handleSelectQ = (qItem) => {
     if (!solved.includes(qItem.q)) setSelectedQ(qItem);
@@ -101,11 +102,7 @@ export function ChallengeEmparejar({ challenge, onComplete }) {
 // 2. ORDENAR (Ordering)
 // ==============================
 export function ChallengeOrdenar({ challenge, onComplete }) {
-  const [steps, setSteps] = useState([]);
-  
-  useEffect(() => {
-    setSteps(challenge.initialSteps);
-  }, [challenge]);
+  const [steps, setSteps] = useState(() => challenge.initialSteps);
 
   const handleMoveUp = (idx) => {
     if (idx === 0) return;
@@ -469,54 +466,21 @@ export function ChallengeContar({ challenge, onComplete }) {
 // ==============================
 export function ChallengeGoNoGo({ challenge, onComplete }) {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [status, setStatus] = useState('idle'); // idle, success, error
-  const [activeItem, setActiveItem] = useState(challenge.sequence[0]);
+  const activeItem = challenge.sequence[currentIndex];
 
   useEffect(() => {
     if (currentIndex >= challenge.sequence.length) {
       onComplete(true);
-      return;
     }
+  }, [currentIndex, challenge.sequence.length, onComplete]);
 
-    setActiveItem(challenge.sequence[currentIndex]);
-    setStatus('idle');
+  if (!activeItem) {
+    return null;
+  }
 
-    // Auto-advance if they do nothing
-    const timer = setTimeout(() => {
-      if (challenge.sequence[currentIndex].isNoGo) {
-        // Correctly withheld!
-        setStatus('success');
-      } else {
-        // Missed a GO
-        setStatus('error');
-      }
-      setTimeout(() => {
-        setCurrentIndex(c => c + 1);
-      }, 500); // brief pause to see result before next
-    }, 2000); // Extended from 1200ms to allow more processing time
-
-    return () => clearTimeout(timer);
-  }, [currentIndex, challenge.sequence, onComplete]);
-
-  const handleTap = () => {
-    if (status !== 'idle') return;
-
-    if (activeItem.isNoGo) {
-      // Failed to inhibit
-      setStatus('error');
-    } else {
-      // Successfully tapped GO
-      setStatus('success');
-    }
-    
-    setTimeout(() => {
-      setCurrentIndex(c => c + 1);
-    }, 500);
+  const handleAdvance = () => {
+    setCurrentIndex((index) => index + 1);
   };
-
-  let iconStyle = { fontSize: '5rem', transition: 'transform 0.1s' };
-  if (status === 'success') iconStyle = { ...iconStyle, transform: 'scale(1.2)' };
-  if (status === 'error') iconStyle = { ...iconStyle, opacity: 0.5 };
 
   return (
     <div className="flex-col gap-24 items-center w-full" style={{ maxWidth: '800px' }}>
@@ -524,23 +488,7 @@ export function ChallengeGoNoGo({ challenge, onComplete }) {
         {challenge.desc}
       </p>
       
-      <div 
-        onClick={handleTap}
-        className="card"
-        style={{ 
-          width: '100%', aspectRatio: '1/1', 
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          cursor: 'pointer',
-          backgroundColor: status === 'error' ? 'var(--color-error)' : status === 'success' ? 'var(--color-surface-variant)' : 'var(--color-surface)',
-          transition: 'background-color 0.2s'
-        }}
-      >
-        {activeItem && (
-          <div style={iconStyle}>
-            {activeItem.icon}
-          </div>
-        )}
-      </div>
+      <GoNoGoPad item={activeItem} onAdvance={handleAdvance} />
       
       <div style={{ display: 'flex', gap: '4px', width: '100%' }}>
         {challenge.sequence.map((_, i) => (
@@ -551,6 +499,59 @@ export function ChallengeGoNoGo({ challenge, onComplete }) {
         ))}
       </div>
     </div>
+  );
+}
+
+function GoNoGoPad({ item, onAdvance }) {
+  const [status, setStatus] = useState('idle');
+  const advanceTimerRef = useRef(null);
+
+  useEffect(() => {
+    const roundTimer = setTimeout(() => {
+      setStatus(item.isNoGo ? 'success' : 'error');
+      advanceTimerRef.current = setTimeout(onAdvance, 500);
+    }, 2000);
+
+    return () => {
+      clearTimeout(roundTimer);
+      if (advanceTimerRef.current) {
+        clearTimeout(advanceTimerRef.current);
+      }
+    };
+  }, [item, onAdvance]);
+
+  const handleTap = () => {
+    if (status !== 'idle') return;
+
+    setStatus(item.isNoGo ? 'error' : 'success');
+    advanceTimerRef.current = setTimeout(onAdvance, 500);
+  };
+
+  let padStyle = { fontSize: '5rem', transition: 'transform 0.1s' };
+  if (status === 'success') padStyle = { ...padStyle, transform: 'scale(1.2)' };
+  if (status === 'error') padStyle = { ...padStyle, opacity: 0.5 };
+
+  return (
+    <button
+      type="button"
+      onClick={handleTap}
+      className="card"
+      aria-label={`Go or No-Go prompt: ${item.icon}`}
+      style={{
+        width: '100%',
+        aspectRatio: '1/1',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        cursor: 'pointer',
+        backgroundColor: status === 'error' ? 'var(--color-error)' : status === 'success' ? 'var(--color-surface-variant)' : 'var(--color-surface)',
+        transition: 'background-color 0.2s'
+      }}
+    >
+      <div style={padStyle}>
+        {item.icon}
+      </div>
+    </button>
   );
 }
 

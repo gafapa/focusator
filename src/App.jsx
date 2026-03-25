@@ -1,7 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Activity, Settings, Star, RotateCcw, CheckCircle, ArrowRight, ArrowLeft, Trophy, Zap, Target, Brain, Clock, TrendingUp } from 'lucide-react';
+import { Play, Activity, Settings, Star, RotateCcw, CheckCircle, ArrowRight, ArrowLeft, Trophy, Zap, Target, Clock, TrendingUp, Download } from 'lucide-react';
 import { ChallengeEmparejar, ChallengeOrdenar, ChallengePregunta, ChallengeRadar, ChallengeCombo, ChallengeMemoria, ChallengeContar, ChallengeGoNoGo, ChallengeStroop, ChallengeSecuencia } from './components/Challenges.jsx';
 import { generateMission } from './utils/challengeGenerator.js';
+
+const PROGRESS_STORAGE_KEYS = [
+  'focus_streak',
+  'focus_missions',
+  'focus_best_streak',
+  'focus_total_challenges',
+  'focus_challenge_stats',
+  'focus_today',
+];
+
+const readStoredJson = (key, fallback) => {
+  try {
+    const rawValue = localStorage.getItem(key);
+    return rawValue ? JSON.parse(rawValue) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const readTodayChallenges = () => {
+  const savedProgress = readStoredJson('focus_today', null);
+  if (savedProgress?.date === new Date().toDateString()) {
+    return savedProgress.count;
+  }
+  return 0;
+};
+
+const isStandaloneMode = () =>
+  window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+const isIosDevice = () => /iphone|ipad|ipod/i.test(window.navigator.userAgent);
 
 export default function App() {
   const [appState, setAppState] = useState('HOME');
@@ -11,25 +42,16 @@ export default function App() {
   const [missionsCompleted, setMissionsCompleted] = useState(() => Number(localStorage.getItem('focus_missions')) || 0);
   const [bestStreak, setBestStreak] = useState(() => Number(localStorage.getItem('focus_best_streak')) || 0);
   const [totalChallenges, setTotalChallenges] = useState(() => Number(localStorage.getItem('focus_total_challenges')) || 0);
-  const [challengeStats, setChallengeStats] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('focus_challenge_stats')) || {}; } catch { return {}; }
-  });
-  const [todayChallenges, setTodayChallenges] = useState(() => {
-    const saved = localStorage.getItem('focus_today');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.date === new Date().toDateString()) return parsed.count;
-      } catch {}
-    }
-    return 0;
-  });
+  const [challengeStats, setChallengeStats] = useState(() => readStoredJson('focus_challenge_stats', {}));
+  const [todayChallenges, setTodayChallenges] = useState(readTodayChallenges);
 
   // Settings state
   const [isCalmMode, setIsCalmMode] = useState(() => localStorage.getItem('focus_set_calm') === 'true');
   const [isLargeText, setIsLargeText] = useState(() => localStorage.getItem('focus_set_large') === 'true');
   const [missionLength, setMissionLength] = useState(() => localStorage.getItem('focus_mission_length') || 'normal');
   const [theme, setTheme] = useState(() => localStorage.getItem('focus_theme') || 'dark');
+  const [installPromptEvent, setInstallPromptEvent] = useState(null);
+  const [isInstalled, setIsInstalled] = useState(() => isStandaloneMode());
 
   // Sync basic state
   useEffect(() => {
@@ -63,9 +85,37 @@ export default function App() {
     }
   }, [isCalmMode, isLargeText, missionLength, theme]);
 
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPromptEvent(event);
+    };
+
+    const handleAppInstalled = () => {
+      setIsInstalled(true);
+      setInstallPromptEvent(null);
+    };
+
+    const mediaQuery = window.matchMedia('(display-mode: standalone)');
+    const handleDisplayModeChange = (event) => {
+      setIsInstalled(event.matches || window.navigator.standalone === true);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    mediaQuery.addEventListener?.('change', handleDisplayModeChange);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      mediaQuery.removeEventListener?.('change', handleDisplayModeChange);
+    };
+  }, []);
+
   // Current session state
   const [mission, setMission] = useState(null);
   const [currentChallengeIdx, setCurrentChallengeIdx] = useState(0);
+  const currentChallenge = mission?.challenges[currentChallengeIdx] ?? null;
 
   const handleStartMission = () => {
     const newMission = generateMission(missionLength);
@@ -117,6 +167,13 @@ export default function App() {
   const handleGoHome = () => setAppState('HOME');
   const handleShowProgress = () => setAppState('PROGRESS');
   const handleShowSettings = () => setAppState('SETTINGS');
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) return;
+
+    await installPromptEvent.prompt();
+    await installPromptEvent.userChoice;
+    setInstallPromptEvent(null);
+  };
 
   const handleResetStats = () => {
     if (window.confirm('¿Seguro que quieres borrar todo tu progreso? Esto no se puede deshacer.')) {
@@ -127,11 +184,8 @@ export default function App() {
       setChallengeStats({});
       setTodayChallenges(0);
       
-      // Borrar de localStorage todo lo que empiece por 'focus_'
-      Object.keys(localStorage).forEach(key => {
-        if (key.startsWith('focus_')) {
-          localStorage.removeItem(key);
-        }
+      PROGRESS_STORAGE_KEYS.forEach((storageKey) => {
+        localStorage.removeItem(storageKey);
       });
     }
   };
@@ -145,6 +199,10 @@ export default function App() {
           onPlay={handleStartMission} 
           onProgress={handleShowProgress} 
           onSettings={handleShowSettings}
+          onInstall={handleInstallApp}
+          canInstall={Boolean(installPromptEvent)}
+          isInstalled={isInstalled}
+          showIosInstallHint={!isInstalled && !installPromptEvent && isIosDevice()}
           streak={streak} 
         />
       )}
@@ -155,7 +213,6 @@ export default function App() {
           missionLength={missionLength} setMissionLength={setMissionLength}
           theme={theme} setTheme={setTheme}
           onResetStats={handleResetStats}
-          onBack={handleGoHome} 
         />
       )}
       {appState === 'PROGRESS' && (
@@ -166,39 +223,40 @@ export default function App() {
           totalChallenges={totalChallenges}
           challengeStats={challengeStats}
           todayChallenges={todayChallenges}
-          onBack={handleGoHome} 
         />
       )}
       {appState === 'MISSION_BRIEF' && mission && (
-        <ScreenMissionBrief mission={mission} onNext={handleNextChallenge} onInterrupt={handleGoHome} />
+        <ScreenMissionBrief mission={mission} />
       )}
-      {appState === 'CHALLENGE' && mission && (
+      {appState === 'CHALLENGE' && currentChallenge && (
         <ScreenChallenge 
-          challenge={mission.challenges[currentChallengeIdx]} 
+          key={currentChallenge.id}
+          challenge={currentChallenge} 
           onComplete={handleChallengeComplete} 
           isCalmMode={isCalmMode}
-          onInterrupt={handleGoHome}
         />
       )}
       {appState === 'FEEDBACK' && (
-        <ScreenFeedback onNext={handleGoToRest} onInterrupt={handleGoHome} />
+        <ScreenFeedback />
       )}
       {appState === 'REST' && (
-        <ScreenRest onNext={handleEndRest} onInterrupt={handleGoHome} />
+        <ScreenRest onNext={handleEndRest} />
       )}
       {appState === 'REWARD' && (
         <ScreenReward streak={streak} onHome={handleGoHome} />
       )}
 
       {/* GLOBAL BOTTOM NAVIGATION BAR */}
-      {['MISSION_BRIEF', 'CHALLENGE', 'FEEDBACK', 'REST'].includes(appState) && (
+      {['MISSION_BRIEF', 'CHALLENGE', 'FEEDBACK', 'REST', 'SETTINGS', 'PROGRESS'].includes(appState) && (
         <div className="flex items-center justify-between" style={{ width: '100%', marginTop: 'auto', paddingTop: '1rem', flexShrink: 0 }}>
           <button 
             className="btn btn-glass" 
             onClick={handleGoHome} 
             style={{ padding: '0.5rem 1rem', display: 'flex', gap: '8px', alignItems: 'center' }} 
           >
-            <ArrowLeft size={20} /> <span style={{ fontSize: '1rem', fontWeight: 'bold' }}>Abandonar</span>
+            <ArrowLeft size={20} /> <span style={{ fontSize: '1rem', fontWeight: 'bold' }}>
+              {['SETTINGS', 'PROGRESS'].includes(appState) ? 'Volver' : 'Abandonar'}
+            </span>
           </button>
           
           {appState === 'MISSION_BRIEF' && (
@@ -228,7 +286,7 @@ export default function App() {
 // SCREENS
 // =======================
 
-function ScreenHome({ onPlay, onProgress, onSettings, streak }) {
+function ScreenHome({ onPlay, onProgress, onSettings, onInstall, canInstall, isInstalled, showIosInstallHint, streak }) {
   return (
     <div className="flex-col items-center justify-center gap-24" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
       <div className="text-center" style={{ marginBottom: '2rem' }}>
@@ -252,27 +310,57 @@ function ScreenHome({ onPlay, onProgress, onSettings, streak }) {
       <button className="btn btn-glass" onClick={onSettings} style={{ width: '100%', maxWidth: '300px' }}>
         <Settings size={24} style={{ marginRight: '0.5rem' }} /> Ajustes
       </button>
+
+      {(canInstall || isInstalled) && (
+        <div className="card" style={{ width: '100%', maxWidth: '360px', padding: '1rem 1.25rem', textAlign: 'center' }}>
+          <p style={{ fontSize: '1rem', fontWeight: 'bold', color: 'var(--color-primary)', marginBottom: '0.35rem' }}>
+            {isInstalled ? 'App instalada' : 'Instala Focusator'}
+          </p>
+          <p style={{ fontSize: '0.875rem', color: 'var(--color-on-surface-variant)', marginBottom: '0.85rem' }}>
+            {isInstalled ? 'La experiencia ya puede abrirse como app independiente.' : 'Añádela a tu dispositivo para abrirla como una aplicación nativa.'}
+          </p>
+          <button
+            className={isInstalled ? 'btn btn-secondary' : 'btn btn-primary'}
+            onClick={onInstall}
+            disabled={isInstalled}
+            style={{ width: '100%' }}
+          >
+            {isInstalled ? <CheckCircle size={20} style={{ marginRight: '0.5rem' }} /> : <Download size={20} style={{ marginRight: '0.5rem' }} />}
+            {isInstalled ? 'Instalada' : 'Instalar app'}
+          </button>
+        </div>
+      )}
+
+      {showIosInstallHint && (
+        <div className="card" style={{ width: '100%', maxWidth: '360px', padding: '1rem 1.25rem', textAlign: 'center' }}>
+          <p style={{ fontSize: '1rem', fontWeight: 'bold', color: 'var(--color-primary)', marginBottom: '0.35rem' }}>
+            Instalar en iPhone o iPad
+          </p>
+          <p style={{ fontSize: '0.875rem', color: 'var(--color-on-surface-variant)' }}>
+            Abre el menú Compartir de Safari y elige <strong>Añadir a pantalla de inicio</strong> para instalar Focusator.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
 
-function ScreenSettings({ isCalmMode, setIsCalmMode, isLargeText, setIsLargeText, missionLength, setMissionLength, theme, setTheme, onResetStats, onBack }) {
+function ScreenSettings({ isCalmMode, setIsCalmMode, isLargeText, setIsLargeText, missionLength, setMissionLength, theme, setTheme, onResetStats }) {
   return (
-    <div className="flex-col gap-24" style={{ flex: 1, paddingTop: '2rem', minHeight: 0, overflowY: 'auto' }}>
-      <button className="btn btn-glass" onClick={onBack} style={{ alignSelf: 'flex-start', padding: '0.5rem 1rem' }}>
-        <ArrowLeft size={20} style={{ marginRight: '0.5rem' }} /> Volver
-      </button>
+    <div className="flex-col gap-12" style={{ flex: 1, paddingTop: '1rem', minHeight: 0, overflowY: 'auto' }}>
       
-      <h2 style={{ fontSize: '2rem', color: 'var(--color-primary)' }}>Ajustes</h2>
-      <p style={{ color: 'var(--color-on-surface-variant)' }}>Personaliza tu experiencia de enfoque.</p>
+      <div style={{ textAlign: 'center', marginBottom: '0.5rem' }}>
+        <h2 style={{ fontSize: '2rem', color: 'var(--color-primary)', marginBottom: '0.25rem', lineHeight: '1' }}>Ajustes</h2>
+        <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.875rem' }}>Personaliza tu experiencia.</p>
+      </div>
 
-      <div className="flex-col gap-16" style={{ margin: '1rem 0' }}>
+      <div className="flex-col gap-8" style={{ margin: '0' }}>
         
         {/* Theme Settings */}
-        <div className="card flex items-center justify-between" style={{ padding: '1.25rem' }}>
+        <div className="card flex items-center justify-between" style={{ padding: '0.75rem 1rem' }}>
           <div>
-            <p style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>Tema Visual</p>
-            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.875rem' }}>Modo Espacio (Oscuro) u Observatorio (Claro)</p>
+            <p style={{ fontSize: '1.125rem', fontWeight: 'bold' }}>Tema Visual</p>
+            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.75rem' }}>Espacio u Observatorio</p>
           </div>
           <button 
             className={`btn ${theme === 'light' ? 'btn-secondary' : 'btn-glass'}`} 
@@ -284,10 +372,10 @@ function ScreenSettings({ isCalmMode, setIsCalmMode, isLargeText, setIsLargeText
         </div>
 
         {/* Calm Mode */}
-        <div className="card flex items-center justify-between" style={{ padding: '1.25rem' }}>
+        <div className="card flex items-center justify-between" style={{ padding: '0.75rem 1rem' }}>
           <div>
-            <p style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>Modo Calma</p>
-            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.875rem' }}>Ocultar el reloj en los retos</p>
+            <p style={{ fontSize: '1.125rem', fontWeight: 'bold' }}>Modo Calma</p>
+            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.75rem' }}>Ocultar el reloj en los retos</p>
           </div>
           <button 
             className={`btn ${isCalmMode ? 'btn-secondary' : 'btn-glass'}`} 
@@ -299,10 +387,10 @@ function ScreenSettings({ isCalmMode, setIsCalmMode, isLargeText, setIsLargeText
         </div>
 
         {/* Large Text */}
-        <div className="card flex items-center justify-between" style={{ padding: '1.25rem' }}>
+        <div className="card flex items-center justify-between" style={{ padding: '0.75rem 1rem' }}>
           <div>
-            <p style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>Texto Grande</p>
-            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.875rem' }}>Aumentar el tamaño de letra</p>
+            <p style={{ fontSize: '1.125rem', fontWeight: 'bold' }}>Texto Grande</p>
+            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.75rem' }}>Aumentar el tamaño de letra</p>
           </div>
           <button 
             className={`btn ${isLargeText ? 'btn-secondary' : 'btn-glass'}`} 
@@ -314,10 +402,10 @@ function ScreenSettings({ isCalmMode, setIsCalmMode, isLargeText, setIsLargeText
         </div>
 
         {/* Mission Length */}
-        <div className="card flex-col gap-12" style={{ padding: '1.25rem' }}>
+        <div className="card flex-col gap-8" style={{ padding: '0.75rem 1rem' }}>
           <div>
-            <p style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>Duración de la Misión</p>
-            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.875rem' }}>Elige cuántos retos quieres por cada misión</p>
+            <p style={{ fontSize: '1.125rem', fontWeight: 'bold' }}>Duración de la Misión</p>
+            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.75rem' }}>Elige cuántos retos quieres por cada misión</p>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
             <button 
@@ -345,10 +433,10 @@ function ScreenSettings({ isCalmMode, setIsCalmMode, isLargeText, setIsLargeText
         </div>
 
         {/* Reset Stats */}
-        <div className="card" style={{ padding: '1.25rem', marginTop: '1rem', border: '1px solid #fb7185' }}>
+        <div className="card" style={{ padding: '0.75rem 1rem', marginTop: '0.5rem', border: '1px solid rgba(251, 113, 133, 0.2)' }}>
           <div>
-            <p style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#fb7185' }}>Borrar Progreso</p>
-            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.875rem', marginBottom: '1rem' }}>Elimina tus rachas, misiones y estadísticas de forma permanente.</p>
+            <p style={{ fontSize: '1.125rem', fontWeight: 'bold', color: '#fb7185' }}>Borrar Progreso</p>
+            <p style={{ color: 'var(--color-on-surface-variant)', fontSize: '0.75rem', marginBottom: '0.5rem' }}>Elimina tus rachas, misiones y estadísticas de forma permanente.</p>
           </div>
           <button 
             className="btn" 
@@ -364,7 +452,7 @@ function ScreenSettings({ isCalmMode, setIsCalmMode, isLargeText, setIsLargeText
   );
 }
 
-function ScreenProgress({ streak, bestStreak, missionsCount, totalChallenges, challengeStats, todayChallenges, onBack }) {
+function ScreenProgress({ streak, bestStreak, missionsCount, totalChallenges, challengeStats, todayChallenges }) {
   const challengeLabels = {
     emparejar: { name: 'Emparejar', icon: '🔗', color: 'var(--color-primary)' },
     ordenar: { name: 'Ordenar', icon: '📊', color: 'var(--color-secondary)' },
@@ -387,50 +475,46 @@ function ScreenProgress({ streak, bestStreak, missionsCount, totalChallenges, ch
   const currentLevelName = levelNames[Math.min(level - 1, levelNames.length - 1)];
 
   return (
-    <div className="flex-col gap-16" style={{ flex: 1, paddingTop: '1.5rem', overflowY: 'auto', minHeight: 0 }}>
-      <button className="btn btn-glass" onClick={onBack} style={{ alignSelf: 'flex-start', padding: '0.5rem 1rem' }}>
-        <ArrowLeft size={20} style={{ marginRight: '0.5rem' }} /> Volver
-      </button>
+    <div className="flex-col gap-12" style={{ flex: 1, paddingTop: '1rem', overflowY: 'auto', minHeight: 0 }}>
       
-      <h2 style={{ fontSize: '2rem', color: 'var(--color-primary)' }}>Tu Historial</h2>
+      <h2 style={{ fontSize: '2rem', color: 'var(--color-primary)', textAlign: 'center' }}>Tu Historial</h2>
 
       {/* Level Banner */}
-      <div className="card" style={{ padding: '1.25rem', textAlign: 'center' }}>
-        <p style={{ fontSize: '0.875rem', color: 'var(--color-on-surface-variant)', marginBottom: '0.5rem' }}>Rango Actual</p>
-        <p style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--color-primary)' }}>🎖️ {currentLevelName}</p>
-        <p style={{ fontSize: '0.875rem', color: 'var(--color-on-surface-variant)', margin: '0.5rem 0' }}>Nivel {level}</p>
-        <div style={{ height: '8px', background: 'var(--color-surface-container)', borderRadius: '4px', overflow: 'hidden' }}>
+      <div className="card" style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>
+        <p style={{ fontSize: '0.75rem', color: 'var(--color-on-surface-variant)', marginBottom: '0.25rem' }}>Rango Actual</p>
+        <p style={{ fontSize: '1.75rem', fontWeight: 'bold', color: 'var(--color-primary)', lineHeight: '1' }}>🎖️ {currentLevelName}</p>
+        <p style={{ fontSize: '0.75rem', color: 'var(--color-on-surface-variant)', margin: '0.25rem 0 0.5rem 0' }}>Nivel {level}</p>
+        <div style={{ height: '6px', background: 'var(--color-surface-container)', borderRadius: '3px', overflow: 'hidden' }}>
           <div style={{ height: '100%', width: `${levelProgress}%`, background: 'var(--color-primary)', transition: 'width 0.5s ease' }}></div>
         </div>
-        <p style={{ fontSize: '0.75rem', color: 'var(--color-on-surface-variant)', marginTop: '0.25rem' }}>{missionsCount % 3}/3 misiones para subir</p>
       </div>
 
       {/* Main Stats Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-        <div className="card text-center" style={{ padding: '1rem' }}>
-          <Zap size={28} color="var(--color-secondary)" style={{ margin: '0 auto 0.5rem' }} />
-          <p style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--color-secondary)' }}>{streak}</p>
-          <p style={{ fontSize: '0.75rem', color: 'var(--color-on-surface-variant)' }}>Racha Actual</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.5rem' }}>
+        <div className="card text-center" style={{ padding: '0.5rem' }}>
+          <Zap size={20} color="var(--color-secondary)" style={{ margin: '0 auto 0.25rem' }} />
+          <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: 'var(--color-secondary)', lineHeight: 1 }}>{streak}</p>
+          <p style={{ fontSize: '0.7rem', color: 'var(--color-on-surface-variant)' }}>Racha</p>
         </div>
-        <div className="card text-center" style={{ padding: '1rem' }}>
-          <Trophy size={28} color="var(--color-primary)" style={{ margin: '0 auto 0.5rem' }} />
-          <p style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--color-primary)' }}>{bestStreak}</p>
-          <p style={{ fontSize: '0.75rem', color: 'var(--color-on-surface-variant)' }}>Mejor Racha</p>
+        <div className="card text-center" style={{ padding: '0.5rem' }}>
+          <Trophy size={20} color="var(--color-primary)" style={{ margin: '0 auto 0.25rem' }} />
+          <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: 'var(--color-primary)', lineHeight: 1 }}>{bestStreak}</p>
+          <p style={{ fontSize: '0.7rem', color: 'var(--color-on-surface-variant)' }}>Mejor</p>
         </div>
-        <div className="card text-center" style={{ padding: '1rem' }}>
-          <Star size={28} color="var(--color-tertiary)" style={{ margin: '0 auto 0.5rem' }} />
-          <p style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--color-tertiary)' }}>{missionsCount}</p>
-          <p style={{ fontSize: '0.75rem', color: 'var(--color-on-surface-variant)' }}>Misiones</p>
+        <div className="card text-center" style={{ padding: '0.5rem' }}>
+          <Star size={20} color="var(--color-tertiary)" style={{ margin: '0 auto 0.25rem' }} />
+          <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: 'var(--color-tertiary)', lineHeight: 1 }}>{missionsCount}</p>
+          <p style={{ fontSize: '0.7rem', color: 'var(--color-on-surface-variant)' }}>Misiones</p>
         </div>
-        <div className="card text-center" style={{ padding: '1rem' }}>
-          <Target size={28} color="#fb7185" style={{ margin: '0 auto 0.5rem' }} />
-          <p style={{ fontSize: '2rem', fontWeight: 'bold', color: '#fb7185' }}>{totalChallenges}</p>
-          <p style={{ fontSize: '0.75rem', color: 'var(--color-on-surface-variant)' }}>Retos Totales</p>
+        <div className="card text-center" style={{ padding: '0.5rem' }}>
+          <Target size={20} color="#fb7185" style={{ margin: '0 auto 0.25rem' }} />
+          <p style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#fb7185', lineHeight: 1 }}>{totalChallenges}</p>
+          <p style={{ fontSize: '0.7rem', color: 'var(--color-on-surface-variant)' }}>Retos</p>
         </div>
       </div>
 
       {/* Today */}
-      <div className="card flex items-center gap-16" style={{ padding: '1rem' }}>
+      <div className="card flex items-center gap-16" style={{ padding: '0.75rem 1rem' }}>
         <Clock size={24} color="var(--color-secondary)" />
         <div style={{ flex: 1 }}>
           <p style={{ fontSize: '1rem', fontWeight: 'bold' }}>Hoy</p>
@@ -440,32 +524,34 @@ function ScreenProgress({ streak, bestStreak, missionsCount, totalChallenges, ch
       </div>
 
       {/* Challenge Breakdown */}
-      <div className="card" style={{ padding: '1.25rem' }}>
-        <div className="flex items-center gap-12" style={{ marginBottom: '1rem' }}>
+      <div className="card" style={{ padding: '1rem' }}>
+        <div className="flex items-center gap-12" style={{ marginBottom: '0.5rem' }}>
           <TrendingUp size={20} color="var(--color-primary)" />
-          <p style={{ fontSize: '1.125rem', fontWeight: 'bold' }}>Desglose por Tipo</p>
+          <p style={{ fontSize: '1rem', fontWeight: 'bold' }}>Desglose por Tipo</p>
         </div>
-        {Object.entries(challengeLabels).map(([key, meta]) => {
-          const count = challengeStats[key] || 0;
-          const pct = (count / maxStat) * 100;
-          return (
-            <div key={key} style={{ marginBottom: '0.75rem' }}>
-              <div className="flex items-center justify-between" style={{ marginBottom: '0.25rem' }}>
-                <span style={{ fontSize: '0.875rem' }}>{meta.icon} {meta.name}</span>
-                <span style={{ fontSize: '0.875rem', fontWeight: 'bold', color: meta.color }}>{count}</span>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem 1rem' }}>
+          {Object.entries(challengeLabels).map(([key, meta]) => {
+            const count = challengeStats[key] || 0;
+            const pct = (count / maxStat) * 100;
+            return (
+              <div key={key}>
+                <div className="flex items-center justify-between" style={{ marginBottom: '0.125rem' }}>
+                  <span style={{ fontSize: '0.75rem' }}>{meta.icon} {meta.name}</span>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 'bold', color: meta.color }}>{count}</span>
+                </div>
+                <div style={{ height: '4px', background: 'var(--color-surface-container)', borderRadius: '2px', overflow: 'hidden' }}>
+                  <div style={{ height: '100%', width: `${pct}%`, background: meta.color, transition: 'width 0.4s ease', minWidth: count > 0 ? '4px' : '0' }}></div>
+                </div>
               </div>
-              <div style={{ height: '6px', background: 'var(--color-surface-container)', borderRadius: '3px', overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: `${pct}%`, background: meta.color, transition: 'width 0.4s ease', minWidth: count > 0 ? '4px' : '0' }}></div>
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );
 }
 
-function ScreenMissionBrief({ mission, onNext }) {
+function ScreenMissionBrief({ mission }) {
   return (
     <div className="flex-col items-center gap-24" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '1rem 0 2rem 0', width: '100%' }}>
       
@@ -499,11 +585,6 @@ function ScreenChallenge({ challenge, onComplete, isCalmMode }) {
   const [isTimeUp, setIsTimeUp] = useState(false);
 
   useEffect(() => {
-    setTimeLeft(60);
-    setIsTimeUp(false);
-  }, [challenge]);
-
-  useEffect(() => {
     if (isCalmMode || isTimeUp) return; // Don't even run the tick logic if calm mode is on, or if time is up
     
     const timer = setInterval(() => {
@@ -517,7 +598,7 @@ function ScreenChallenge({ challenge, onComplete, isCalmMode }) {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [challenge, isCalmMode, isTimeUp]);
+  }, [isCalmMode, isTimeUp]);
 
   const renderGame = () => {
     switch (challenge.type) {
@@ -593,7 +674,7 @@ function ScreenChallenge({ challenge, onComplete, isCalmMode }) {
   );
 }
 
-function ScreenFeedback({ onNext }) {
+function ScreenFeedback() {
   return (
     <div className="flex-col items-center justify-center gap-24" style={{ flex: 1, textAlign: 'center', minHeight: 0, overflowY: 'auto' }}>
       

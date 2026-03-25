@@ -1,29 +1,40 @@
-# Focus Quest
+# Focusator
 
-Focus Quest es una herramienta educativa y de entrenamiento cognitivo enfocada en la accesibilidad, especialmente diseñada siguiendo principios de usabilidad para personas con **TDAH (Trastorno por Déficit de Atención e Hiperactividad)**.
+Focusator is a lightweight focus-training web app built with React and Vite. It presents short missions made of small cognitive challenges designed around low-friction interaction, clear feedback, and an app-like single-screen flow. The app is now packaged as an installable PWA with offline support after the first load.
 
-A través de una serie de misiones y micro-retos generados proceduralmente, el usuario entrena funciones ejecutivas clave como:
-- **Control Inhibitorio** (Retos Go/No-Go)
-- **Atención Selectiva y Flexibilidad Cognitiva** (Efecto Stroop)
-- **Memoria de Trabajo** (Retos de Secuencia Espacial y Emparejamiento)
-- **Discriminación Visual** (Radar de Atención y Conteo)
+## Highlights
 
-## Características de Diseño (Neurodivergent-Friendly)
-- **Diseño sin Scroll Constricto (App-like):** La interfaz está bloqueada a 100vh para evitar la fatiga visual, pero los flujos largos scrollan internamente de formas controladas y focalizadas.
-- **Tipografía y Contenedores Fluidos:** Uso de `clamp()` y flexbox para garantizar la máxima legibilidad y adaptación a pantallas móviles y de escritorio sin comprometer el espacio y el diseño holgado.
-- **Fallos "Sanos" (Gentle Failure):** Fallar un reto no emite sonidos estridentes ni penaliza. Simplemente reduce la opacidad del error, permitiendo al usuario reintentar sin aumentar la frustración.
-- **Micro-Retroalimentación Inmediata:** Respuestas táctiles inmediatas y consistentes al pulsar para asegurar al cerebro que la acción ha sido procesada.
-- **Barra de Navegación Abajo:** Posicionamiento unificado inferior para dar confianza y un marco físico estático al jugador.
+- Mission-based session flow with brief, repeatable challenge loops
+- Installable PWA experience with standalone display mode
+- Service worker caching for app-shell assets and same-origin runtime requests
+- Local progress tracking for streaks, completed missions, and per-challenge stats
+- Configurable experience settings such as calm mode, larger text, mission length, and theme
+- Static-build friendly setup for simple hosting targets
 
-## Tecnologías Utilizadas
-- **React.js** (Vite)
-- **CSS3 Vanilla** (Sistema de Diseño Stitch / Cosmic Clarity)
-- **LocalStorage** (Persistencia local de estadísticas de usuario)
+## Tech Stack
 
-## Despliegue en GitHub Pages / Servidor Estático
-Este proyecto está configurado para exportarse como una SPA. El archivo `vite.config.js` está parcheado con `base: './'` para evitar errores 404.
+- React 19
+- Vite 8
+- Lucide React
+- Vanilla CSS with design tokens and responsive utilities
+- `localStorage` for persistence
+
+## Development
 
 ```bash
 npm install
+npm run lint
 npm run build
 ```
+
+## Deployment
+
+`vite.config.js` uses `base: './'` so the generated app works correctly on static hosts that do not serve the site from the domain root.
+
+## Installation
+
+In supported browsers, Focusator exposes an install button on the home screen once the PWA install prompt becomes available. The production build ships:
+
+- `public/manifest.webmanifest`
+- `public/sw.js`
+- app icons for Android and Apple launch surfaces
